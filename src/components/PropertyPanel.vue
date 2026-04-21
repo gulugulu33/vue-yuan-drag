@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRaw, watch } from 'vue'
 import { useEditorStore } from '@/stores/editor'
 import { InfoFilled } from '@element-plus/icons-vue'
 import type { ClickEventAction, ComponentData, ComponentStyle } from '@/types'
@@ -164,10 +164,12 @@ watch(currentPage, (page) => {
   pageBgImage.value = page.style.backgroundImage || ''
 }, { immediate: true, deep: true })
 
+const clone = <T>(val: T): T => JSON.parse(JSON.stringify(toRaw(val)))
+
 watch(currentComponent, (component) => {
-  localStyle.value = component ? structuredClone(component.style) : null
-  localProps.value = component ? structuredClone(component.props) : null
-  localEventConfig.value = component?.events?.[0]?.config ? structuredClone(component.events[0].config) : { action: 'none' }
+  localStyle.value = component ? clone(component.style) : null
+  localProps.value = component ? clone(component.props) : null
+  localEventConfig.value = component?.events?.[0]?.config ? clone(component.events[0].config) : { action: 'none' }
 }, { immediate: true, deep: true })
 
 const commitPageMeta = () => {
@@ -180,17 +182,17 @@ const commitPageStyle = () => {
 
 const commitStyle = () => {
   if (!currentComponent.value || !localStyle.value) return
-  editorStore.commitComponentStyle(currentComponent.value.id, structuredClone(localStyle.value))
+  editorStore.commitComponentStyle(currentComponent.value.id, clone(localStyle.value))
 }
 
 const commitProps = () => {
   if (!currentComponent.value || !localProps.value) return
-  editorStore.commitComponentProps(currentComponent.value.id, structuredClone(localProps.value))
+  editorStore.commitComponentProps(currentComponent.value.id, clone(localProps.value))
 }
 
 const commitEvents = () => {
   if (!currentComponent.value || !localEventConfig.value) return
-  editorStore.commitComponentEvents(currentComponent.value.id, [{ type: 'click', config: structuredClone(localEventConfig.value) }])
+  editorStore.commitComponentEvents(currentComponent.value.id, [{ type: 'click', config: clone(localEventConfig.value) }])
 }
 
 const moveLayer = (direction: 'up' | 'down' | 'top' | 'bottom') => {

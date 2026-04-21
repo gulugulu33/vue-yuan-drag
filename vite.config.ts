@@ -8,7 +8,10 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 export default defineConfig({
   plugins: [
     vue(),
-    vueDevTools(),
+    vueDevTools({
+      // 禁用 component inspector overlay，防止它拦截画布上的鼠标事件（拖拽/缩放）
+      componentInspector: false,
+    }),
   ],
   resolve: {
     alias: {
