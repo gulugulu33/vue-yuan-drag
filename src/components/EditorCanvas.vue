@@ -1,87 +1,56 @@
 <template>
   <div class="editor-canvas">
     <div class="canvas-toolbar">
-      <el-button-group>
-        <el-button @click="zoomOut" :disabled="canvasScale <= 0.5">
-          <el-icon><ZoomOut /></el-icon>
-        </el-button>
-        <el-button>{{ Math.round(canvasScale * 100) }}%</el-button>
-        <el-button @click="zoomIn" :disabled="canvasScale >= 2">
-          <el-icon><ZoomIn /></el-icon>
-        </el-button>
-        <el-button @click="resetZoom">
-          <el-icon><FullScreen /></el-icon>
-        </el-button>
-      </el-button-group>
-      
-      <el-switch
-        v-model="snapToGrid"
-        active-text="吸附网格"
-        inactive-text="自由拖拽"
-      />
-      
-      <el-switch
-        v-model="showGuidelines"
-        active-text="显示辅助线"
-        inactive-text="隐藏辅助线"
-      />
+      <div class="toolbar-left">
+        <el-button-group>
+          <el-button @click="zoomOut" :disabled="canvasScale <= 0.3"><el-icon><ZoomOut /></el-icon></el-button>
+          <el-button>{{ Math.round(canvasScale * 100) }}%</el-button>
+          <el-button @click="zoomIn" :disabled="canvasScale >= 2"><el-icon><ZoomIn /></el-icon></el-button>
+          <el-button @click="fitToViewport"><el-icon><FullScreen /></el-icon></el-button>
+        </el-button-group>
+        <el-switch v-model="snapToGrid" active-text="网格吸附" />
+        <el-switch v-model="showGuidelines" active-text="对齐线" />
+      </div>
+      <span class="tip">支持拖拽、缩放、方向键微调</span>
     </div>
-    
-    <div 
-      class="canvas-container"
-      :style="{
-        transform: `scale(${canvasScale})`,
-        transformOrigin: 'center center'
-      }"
-      @mousedown="handleCanvasClick"
-      @dragover="handleDragOver"
-      @drop="handleDrop"
-    >
-      <div 
-        class="canvas-background"
-        :style="{
-          width: `${currentPage?.style.width || 1200}px`,
-          height: `${currentPage?.style.height || 800}px`,
-          backgroundColor: currentPage?.style.backgroundColor || '#ffffff'
-        }"
-      >
-        <div
-          v-for="component in currentPage?.components"
-          :key="component.id"
-          class="component-wrapper"
-          :class="{ selected: currentComponent?.id === component.id }"
-          :style="{
-            top: `${component.style.top}px`,
-            left: `${component.style.left}px`,
-            width: `${component.style.width}px`,
-            height: `${component.style.height}px`,
-            zIndex: component.style.zIndex,
-            transform: `rotate(${component.style.rotate}deg)`
-          }"
-          @mousedown="handleComponentMouseDown(component, $event)"
-        >
-          <component
-            :is="getComponentByType(component.type)"
-            :component="component"
-            class="component-content"
-          />
-          
-          <div v-if="currentComponent?.id === component.id" class="component-resize-handles">
-            <div class="handle handle-tl" @mousedown.stop="startResize(component, 'tl', $event)"></div>
-            <div class="handle handle-tr" @mousedown.stop="startResize(component, 'tr', $event)"></div>
-            <div class="handle handle-bl" @mousedown.stop="startResize(component, 'bl', $event)"></div>
-            <div class="handle handle-br" @mousedown.stop="startResize(component, 'br', $event)"></div>
-            <div class="handle handle-t" @mousedown.stop="startResize(component, 't', $event)"></div>
-            <div class="handle handle-r" @mousedown.stop="startResize(component, 'r', $event)"></div>
-            <div class="handle handle-b" @mousedown.stop="startResize(component, 'b', $event)"></div>
-            <div class="handle handle-l" @mousedown.stop="startResize(component, 'l', $event)"></div>
+
+    <div ref="viewportRef" class="canvas-viewport" tabindex="0" @keydown="handleKeydown" @dragover="handleDragOver" @drop="handleDrop" @mousedown="clearSelection">
+      <div class="canvas-stage" :style="stageStyle">
+        <div ref="backgroundRef" class="canvas-background" :style="canvasStyle">
+          <div class="canvas-dots"></div>
+          <div
+            v-for="component in sortedComponents"
+            :key="component.id"
+            class="component-wrapper"
+            :class="{ selected: currentComponent?.id === component.id }"
+            :style="wrapperStyle(component)"
+          >
+            <component :is="getRenderer(component.type)" :component="component" class="component-content" />
+
+            <div
+              class="component-hitbox"
+              :class="{ active: currentComponent?.id === component.id }"
+              @click.stop="editorStore.selectComponent(component)"
+              @mousedown.stop="startDrag(component, $event)"
+            >
+              <div v-if="currentComponent?.id === component.id" class="selection-box">
+                <div class="selection-label">{{ component.name }}</div>
+                <div class="rotate-badge">{{ component.style.rotate }}°</div>
+                <div class="resize-handles">
+                  <div class="handle handle-tl" @mousedown.stop="beginResize(component, 'tl', $event)"></div>
+                  <div class="handle handle-tr" @mousedown.stop="beginResize(component, 'tr', $event)"></div>
+                  <div class="handle handle-bl" @mousedown.stop="beginResize(component, 'bl', $event)"></div>
+                  <div class="handle handle-br" @mousedown.stop="beginResize(component, 'br', $event)"></div>
+                  <div class="handle handle-t" @mousedown.stop="beginResize(component, 't', $event)"></div>
+                  <div class="handle handle-r" @mousedown.stop="beginResize(component, 'r', $event)"></div>
+                  <div class="handle handle-b" @mousedown.stop="beginResize(component, 'b', $event)"></div>
+                  <div class="handle handle-l" @mousedown.stop="beginResize(component, 'l', $event)"></div>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-        
-        <div v-if="showGuidelines" class="guidelines">
-          <!-- 简洁的十字辅助线 -->
-          <div class="guideline vertical center" :style="{ left: '50%' }"></div>
-          <div class="guideline horizontal center" :style="{ top: '50%' }"></div>
+          <div v-if="showGuidelines && guides.x !== null" class="guide guide-x" :style="{ left: `${guides.x}px` }"></div>
+          <div v-if="showGuidelines && guides.y !== null" class="guide guide-y" :style="{ top: `${guides.y}px` }"></div>
         </div>
       </div>
     </div>
@@ -89,386 +58,220 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useEditorStore } from '@/stores/editor'
 import type { ComponentData } from '@/types'
 import { ComponentType } from '@/types'
-import TextComponent from './components/TextComponent.vue'
-import ImageComponent from './components/ImageComponent.vue'
-import ButtonComponent from './components/ButtonComponent.vue'
-import InputComponent from './components/InputComponent.vue'
+import { componentRendererMap } from './components/registry'
 
 const editorStore = useEditorStore()
+const viewportRef = ref<HTMLElement | null>(null)
+const backgroundRef = ref<HTMLElement | null>(null)
+const guides = ref<{ x: number | null; y: number | null }>({ x: null, y: null })
 
 const currentPage = computed(() => editorStore.currentPage)
 const currentComponent = computed(() => editorStore.currentComponent)
 const canvasScale = computed(() => editorStore.canvasScale)
-const snapToGrid = computed({
-  get: () => editorStore.snapToGrid,
-  set: (value) => editorStore.setSnapToGrid(value)
+const snapToGrid = computed({ get: () => editorStore.snapToGrid, set: (v) => editorStore.setSnapToGrid(v) })
+const showGuidelines = computed({ get: () => editorStore.showGuidelines, set: (v) => editorStore.setShowGuidelines(v) })
+const pageWidth = computed(() => currentPage.value?.style.width || 1200)
+const pageHeight = computed(() => currentPage.value?.style.height || 800)
+const sortedComponents = computed(() => [...(currentPage.value?.components || [])].sort((a, b) => a.style.zIndex - b.style.zIndex))
+const componentCount = computed(() => currentPage.value?.components.length || 0)
+const stageStyle = computed(() => ({
+  width: `${pageWidth.value * canvasScale.value + 120}px`,
+  minHeight: `${pageHeight.value * canvasScale.value + 120}px`
+}))
+const canvasStyle = computed(() => ({
+  width: `${pageWidth.value}px`,
+  height: `${pageHeight.value}px`,
+  backgroundColor: currentPage.value?.style.backgroundColor || '#ffffff',
+  backgroundImage: currentPage.value?.style.backgroundImage || 'none'
+}))
+
+const getRenderer = (type: ComponentType) => componentRendererMap[type] || componentRendererMap[ComponentType.TEXT]
+const wrapperStyle = (component: ComponentData) => ({
+  top: `${component.style.top}px`, left: `${component.style.left}px`, width: `${component.style.width}px`, height: `${component.style.height}px`, zIndex: component.style.zIndex, transform: `rotate(${component.style.rotate}deg)`
 })
-const showGuidelines = computed({
-  get: () => editorStore.showGuidelines,
-  set: (value) => editorStore.setShowGuidelines(value)
-})
-
-const componentMap = {
-  Text: TextComponent,
-  Image: ImageComponent,
-  Button: ButtonComponent,
-  Input: InputComponent
-}
-
-const getComponentByType = (type: string) => {
-  return componentMap[type as keyof typeof componentMap] || TextComponent
-}
-
-const selectComponent = (component: ComponentData) => {
-  editorStore.selectComponent(component)
-}
-
-const handleComponentMouseDown = (component: ComponentData, event: MouseEvent) => {
-  // 先选择组件
-  selectComponent(component)
-  
-  // 然后开始拖拽
-  startDrag(component, event)
-  
-  // 阻止事件冒泡，避免触发画布点击事件
-  event.stopPropagation()
-  event.preventDefault()
-}
-
-const handleCanvasClick = (event: MouseEvent) => {
-  if (event.target === event.currentTarget) {
-    editorStore.selectComponent(null)
+const align = (value: number) => snapToGrid.value ? Math.round(value / editorStore.GRID_SIZE) * editorStore.GRID_SIZE : value
+const clearGuides = () => { guides.value = { x: null, y: null } }
+const updateGuides = (left: number, top: number, width: number, height: number) => {
+  const near = (targets: number[], val: number) => targets.find((n) => Math.abs(n - val) <= 4) ?? null
+  guides.value = {
+    x: near([0, pageWidth.value / 2, pageWidth.value], left) ?? near([0, pageWidth.value / 2, pageWidth.value], left + width / 2),
+    y: near([0, pageHeight.value / 2, pageHeight.value], top) ?? near([0, pageHeight.value / 2, pageHeight.value], top + height / 2)
   }
 }
 
-const zoomIn = () => {
-  editorStore.setCanvasScale(Math.min(canvasScale.value + 0.1, 2))
+const fitToViewport = async () => {
+  await nextTick()
+  await nextTick()
+  if (!viewportRef.value || !currentPage.value) return
+  const availableWidth = viewportRef.value.clientWidth - 80
+  const availableHeight = viewportRef.value.clientHeight - 80
+  const widthScale = availableWidth / pageWidth.value
+  const heightScale = availableHeight / pageHeight.value
+  const nextScale = Math.max(0.3, Math.min(1, Math.min(widthScale, heightScale)))
+  editorStore.setCanvasScale(Number(nextScale.toFixed(2)))
 }
 
-const zoomOut = () => {
-  editorStore.setCanvasScale(Math.max(canvasScale.value - 0.1, 0.5))
-}
-
-const resetZoom = () => {
-  editorStore.setCanvasScale(1)
-}
-
-const handleDragOver = (event: DragEvent) => {
-  event.preventDefault()
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = 'copy'
-  }
-}
+const zoomIn = () => editorStore.setCanvasScale(Math.min(canvasScale.value + 0.1, 2))
+const zoomOut = () => editorStore.setCanvasScale(Math.max(canvasScale.value - 0.1, 0.3))
+const clearSelection = () => editorStore.selectComponent(null)
+const handleDragOver = (event: DragEvent) => event.preventDefault()
 
 const handleDrop = (event: DragEvent) => {
   event.preventDefault()
-  
-  if (!event.dataTransfer || !editorStore.currentPage) return
-  
+  if (!event.dataTransfer || !currentPage.value || !backgroundRef.value) return
   const componentType = event.dataTransfer.getData('componentType') as ComponentType
   if (!componentType) return
-  
-  // 获取画布背景的实际位置（组件应该相对于canvas-background定位）
-  const canvasBackground = document.querySelector('.canvas-background') as HTMLElement
-  if (!canvasBackground) return
-  
-  const canvasRect = canvasBackground.getBoundingClientRect()
-  
-  // 计算相对于画布背景的精确位置
-  // 注意：getBoundingClientRect返回的是实际渲染位置，已经包含了缩放
-  // 所以我们需要将鼠标位置转换为画布坐标系中的位置
-  const scale = canvasScale.value
-  const offsetX = (event.clientX - canvasRect.left) / scale
-  const offsetY = (event.clientY - canvasRect.top) / scale
-  
-  // 添加新组件到画布，放置在鼠标位置
-  editorStore.addComponent(componentType, {
-    left: Math.max(0, offsetX),
-    top: Math.max(0, offsetY)
-  })
+  const rect = backgroundRef.value.getBoundingClientRect()
+  const left = Math.max(0, align((event.clientX - rect.left) / canvasScale.value))
+  const top = Math.max(0, align((event.clientY - rect.top) / canvasScale.value))
+  editorStore.addComponent(componentType, { style: { left, top } })
 }
 
-let isDragging = false
+let dragId = ''
 let dragStartX = 0
 let dragStartY = 0
-let originalLeft = 0
-let originalTop = 0
+let dragInitial: ComponentData['style'] | null = null
 
 const startDrag = (component: ComponentData, event: MouseEvent) => {
-  isDragging = true
-  
-  // 记录拖拽开始时的鼠标位置和组件位置
+  if (event.button !== 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  editorStore.selectComponent(component)
+  dragId = component.id
+  dragInitial = structuredClone(component.style)
   dragStartX = event.clientX
   dragStartY = event.clientY
-  originalLeft = component.style.left
-  originalTop = component.style.top
-  
-  document.addEventListener('mousemove', handleDrag)
+  document.body.style.userSelect = 'none'
+  document.body.style.cursor = 'grabbing'
+  document.addEventListener('mousemove', onDrag)
   document.addEventListener('mouseup', stopDrag)
-  event.preventDefault()
 }
 
-const handleDrag = (event: MouseEvent) => {
-  if (!isDragging || !currentComponent.value) return
-  
-  // 计算鼠标移动的偏移量（考虑缩放）
-  const deltaX = (event.clientX - dragStartX) / canvasScale.value
-  const deltaY = (event.clientY - dragStartY) / canvasScale.value
-  
-  // 计算新位置
-  let newLeft = originalLeft + deltaX
-  let newTop = originalTop + deltaY
-  
-  // 网格吸附功能
-  if (snapToGrid.value) {
-    newLeft = Math.round(newLeft / 10) * 10
-    newTop = Math.round(newTop / 10) * 10
-  }
-  
-  // 确保位置不超出画布边界
-  newLeft = Math.max(0, newLeft)
-  newTop = Math.max(0, newTop)
-  
-  // 立即更新组件位置
-  editorStore.updateComponentStyle(currentComponent.value.id, {
-    left: newLeft,
-    top: newTop
-  })
+const onDrag = (event: MouseEvent) => {
+  if (!dragId || !dragInitial) return
+  const left = Math.max(0, align(dragInitial.left + (event.clientX - dragStartX) / canvasScale.value))
+  const top = Math.max(0, align(dragInitial.top + (event.clientY - dragStartY) / canvasScale.value))
+  editorStore.applyComponentStyle(dragId, { left, top })
+  updateGuides(left, top, dragInitial.width, dragInitial.height)
 }
 
 const stopDrag = () => {
-  isDragging = false
-  document.removeEventListener('mousemove', handleDrag)
+  if (dragId && currentComponent.value) editorStore.commitComponentStyle(currentComponent.value.id, structuredClone(currentComponent.value.style))
+  dragId = ''
+  dragInitial = null
+  clearGuides()
+  document.body.style.userSelect = ''
+  document.body.style.cursor = ''
+  document.removeEventListener('mousemove', onDrag)
   document.removeEventListener('mouseup', stopDrag)
 }
 
-let isResizing = false
-let resizeDirection = ''
+let resizeId = ''
+let resizeDir = ''
 let resizeStartX = 0
 let resizeStartY = 0
-let originalWidth = 0
-let originalHeight = 0
-let originalLeftResize = 0
-let originalTopResize = 0
+let resizeInitial: ComponentData['style'] | null = null
 
-const startResize = (component: ComponentData, direction: string, event: MouseEvent) => {
-  isResizing = true
-  resizeDirection = direction
+const beginResize = (component: ComponentData, direction: string, event: MouseEvent) => {
+  if (event.button !== 0) return
+  event.preventDefault()
+  editorStore.selectComponent(component)
+  resizeId = component.id
+  resizeDir = direction
+  resizeInitial = structuredClone(component.style)
   resizeStartX = event.clientX
   resizeStartY = event.clientY
-  originalWidth = component.style.width
-  originalHeight = component.style.height
-  originalLeftResize = component.style.left
-  originalTopResize = component.style.top
-  
-  document.addEventListener('mousemove', handleResize)
+  document.body.style.userSelect = 'none'
+  document.body.style.cursor = 'nwse-resize'
+  document.addEventListener('mousemove', onResize)
   document.addEventListener('mouseup', stopResize)
-  event.preventDefault()
-  event.stopPropagation()
 }
 
-const handleResize = (event: MouseEvent) => {
-  if (!isResizing || !currentComponent.value) return
-  
-  const deltaX = (event.clientX - resizeStartX) / canvasScale.value
-  const deltaY = (event.clientY - resizeStartY) / canvasScale.value
-  
-  let newWidth = originalWidth
-  let newHeight = originalHeight
-  let newLeft = originalLeftResize
-  let newTop = originalTopResize
-  
-  switch (resizeDirection) {
-    case 'tl':
-      newWidth = Math.max(20, originalWidth - deltaX)
-      newHeight = Math.max(20, originalHeight - deltaY)
-      newLeft = originalLeftResize + (originalWidth - newWidth)
-      newTop = originalTopResize + (originalHeight - newHeight)
-      break
-    case 'tr':
-      newWidth = Math.max(20, originalWidth + deltaX)
-      newHeight = Math.max(20, originalHeight - deltaY)
-      newTop = originalTopResize + (originalHeight - newHeight)
-      break
-    case 'bl':
-      newWidth = Math.max(20, originalWidth - deltaX)
-      newHeight = Math.max(20, originalHeight + deltaY)
-      newLeft = originalLeftResize + (originalWidth - newWidth)
-      break
-    case 'br':
-      newWidth = Math.max(20, originalWidth + deltaX)
-      newHeight = Math.max(20, originalHeight + deltaY)
-      break
-    case 't':
-      newHeight = Math.max(20, originalHeight - deltaY)
-      newTop = originalTopResize + (originalHeight - newHeight)
-      break
-    case 'b':
-      newHeight = Math.max(20, originalHeight + deltaY)
-      break
-    case 'l':
-      newWidth = Math.max(20, originalWidth - deltaX)
-      newLeft = originalLeftResize + (originalWidth - newWidth)
-      break
-    case 'r':
-      newWidth = Math.max(20, originalWidth + deltaX)
-      break
-  }
-  
-  editorStore.updateComponentStyle(currentComponent.value.id, {
-    width: newWidth,
-    height: newHeight,
-    left: newLeft,
-    top: newTop
-  })
+const onResize = (event: MouseEvent) => {
+  if (!resizeId || !resizeInitial) return
+  const dx = (event.clientX - resizeStartX) / canvasScale.value
+  const dy = (event.clientY - resizeStartY) / canvasScale.value
+  let { left, top, width, height } = resizeInitial
+  if (resizeDir.includes('l')) { width = Math.max(40, resizeInitial.width - dx); left = resizeInitial.left + (resizeInitial.width - width) }
+  if (resizeDir.includes('r')) width = Math.max(40, resizeInitial.width + dx)
+  if (resizeDir.includes('t')) { height = Math.max(40, resizeInitial.height - dy); top = resizeInitial.top + (resizeInitial.height - height) }
+  if (resizeDir.includes('b')) height = Math.max(40, resizeInitial.height + dy)
+  left = Math.max(0, align(left)); top = Math.max(0, align(top)); width = align(width); height = align(height)
+  editorStore.applyComponentStyle(resizeId, { left, top, width, height })
+  updateGuides(left, top, width, height)
 }
 
 const stopResize = () => {
-  isResizing = false
-  document.removeEventListener('mousemove', handleResize)
+  if (resizeId && currentComponent.value) editorStore.commitComponentStyle(currentComponent.value.id, structuredClone(currentComponent.value.style))
+  resizeId = ''
+  resizeDir = ''
+  resizeInitial = null
+  clearGuides()
+  document.body.style.userSelect = ''
+  document.body.style.cursor = ''
+  document.removeEventListener('mousemove', onResize)
   document.removeEventListener('mouseup', stopResize)
 }
 
-onMounted(() => {
-  // 确保页面在组件挂载时已经创建
-  if (!currentPage.value) {
-    editorStore.createNewPage()
-  }
-  
-  // 添加拖放区域初始化检查
-  const canvasContainer = document.querySelector('.canvas-container') as HTMLElement
-  if (canvasContainer) {
-    // 确保拖放区域已准备好
-    console.log('Canvas container ready for drag and drop')
-  }
+const handleKeydown = (event: KeyboardEvent) => {
+  if (!currentComponent.value) return
+  const step = event.shiftKey ? 10 : 1
+  if (event.key === 'Delete' || event.key === 'Backspace') { editorStore.deleteComponent(currentComponent.value.id); return }
+  if (event.key === 'ArrowUp') { event.preventDefault(); editorStore.nudgeComponent(currentComponent.value.id, 0, -step) }
+  if (event.key === 'ArrowDown') { event.preventDefault(); editorStore.nudgeComponent(currentComponent.value.id, 0, step) }
+  if (event.key === 'ArrowLeft') { event.preventDefault(); editorStore.nudgeComponent(currentComponent.value.id, -step, 0) }
+  if (event.key === 'ArrowRight') { event.preventDefault(); editorStore.nudgeComponent(currentComponent.value.id, step, 0) }
+}
+
+onMounted(async () => {
+  editorStore.loadPersistedPage()
+  viewportRef.value?.focus()
+  await fitToViewport()
+  setTimeout(() => {
+    fitToViewport()
+  }, 0)
+  window.addEventListener('resize', fitToViewport)
+})
+
+watch([pageWidth, pageHeight, componentCount], () => {
+  fitToViewport()
 })
 
 onUnmounted(() => {
-  document.removeEventListener('mousemove', handleDrag)
+  document.removeEventListener('mousemove', onDrag)
   document.removeEventListener('mouseup', stopDrag)
-  document.removeEventListener('mousemove', handleResize)
+  document.removeEventListener('mousemove', onResize)
   document.removeEventListener('mouseup', stopResize)
+  window.removeEventListener('resize', fitToViewport)
 })
 </script>
 
 <style scoped>
-.editor-canvas {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: #f5f5f5;
-  overflow: hidden;
-}
-
-.canvas-toolbar {
-  padding: 10px;
-  background: white;
-  border-bottom: 1px solid #e0e0e0;
-  display: flex;
-  gap: 20px;
-  align-items: center;
-}
-
-.canvas-container {
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
-  overflow: auto;
-  min-height: 400px;
-  cursor: default;
-  max-width: 100%;
-}
-
-.canvas-background {
-  position: relative;
-  background: white;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
-  border: 1px solid #e0e0e0;
-  min-width: 800px;
-  min-height: 600px;
-  max-width: 100%;
-  max-height: 100%;
-}
-
-.component-wrapper {
-  position: absolute;
-  cursor: move;
-  border: 2px solid transparent;
-  transition: border-color 0.2s;
-}
-
-.component-wrapper.selected {
-  border-color: #409eff;
-}
-
-.component-content {
-  width: 100%;
-  height: 100%;
-}
-
-.component-resize-handles {
-  position: absolute;
-  top: -4px;
-  left: -4px;
-  right: -4px;
-  bottom: -4px;
-  pointer-events: none;
-}
-
-.component-resize-handles .handle {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  background: #409eff;
-  border: 1px solid white;
-  border-radius: 1px;
-  pointer-events: all;
-  cursor: nwse-resize;
-}
-
-.handle-tl { top: -4px; left: -4px; cursor: nw-resize; }
-.handle-tr { top: -4px; right: -4px; cursor: ne-resize; }
-.handle-bl { bottom: -4px; left: -4px; cursor: sw-resize; }
-.handle-br { bottom: -4px; right: -4px; cursor: se-resize; }
-.handle-t { top: -4px; left: 50%; margin-left: -4px; cursor: n-resize; }
-.handle-r { right: -4px; top: 50%; margin-top: -4px; cursor: e-resize; }
-.handle-b { bottom: -4px; left: 50%; margin-left: -4px; cursor: s-resize; }
-.handle-l { left: -4px; top: 50%; margin-top: -4px; cursor: w-resize; }
-
-.guidelines {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.guideline {
-  position: absolute;
-}
-
-.guideline.vertical {
-  width: 2px;
-  top: 0;
-  bottom: 0;
-}
-
-.guideline.horizontal {
-  height: 2px;
-  left: 0;
-  right: 0;
-}
-
-.guideline.center {
-  background: rgba(64, 158, 255, 0.3);
-  box-shadow: 0 0 2px rgba(64, 158, 255, 0.5);
-}
+.editor-canvas { flex: 1; display: flex; flex-direction: column; background: #f7f8fa; overflow: hidden; }
+.canvas-toolbar { height: 64px; padding: 0 18px; background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; }
+.toolbar-left { display: flex; align-items: center; gap: 14px; }
+.tip { font-size: 12px; color: #6b7280; }
+.canvas-viewport { flex: 1; overflow: auto; padding: 24px; outline: none; background: #f5f7fa; }
+.canvas-stage { display: flex; justify-content: center; align-items: flex-start; padding: 24px 0 48px; box-sizing: border-box; }
+.canvas-background { position: relative; transform: scale(v-bind(canvasScale)); transform-origin: top center; border-radius: 24px; overflow: hidden; box-shadow: 0 16px 40px rgba(15,23,42,.08); border: 1px solid #e5e7eb; }
+.canvas-dots { position: absolute; inset: 0; background-image: radial-gradient(#e5e7eb 0.8px, transparent 0.8px); background-size: 16px 16px; pointer-events: none; }
+.component-wrapper { position: absolute; cursor: move; user-select: none; }
+.component-wrapper.selected { z-index: 999 !important; }
+.component-content { position: relative; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+.component-hitbox { position: absolute; inset: 0; z-index: 2; cursor: move; background: rgba(0, 0, 0, 0.001); pointer-events: auto; }
+.component-hitbox.active { cursor: grab; }
+.selection-box { position: absolute; inset: -2px; border: 2px solid #3b82f6; border-radius: 12px; pointer-events: none; box-shadow: 0 0 0 2px rgba(59,130,246,.12); }
+.selection-label,.rotate-badge { position: absolute; top: -28px; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; color: #fff; background: #2563eb; }
+.selection-label { left: 0; }
+.rotate-badge { right: 0; background: #475569; }
+.resize-handles { position: absolute; inset: 0; pointer-events: none; }
+.handle { position: absolute; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #2563eb; pointer-events: all; }
+.handle-tl { top: -6px; left: -6px; cursor: nwse-resize; } .handle-tr { top: -6px; right: -6px; cursor: nesw-resize; } .handle-bl { bottom: -6px; left: -6px; cursor: nesw-resize; } .handle-br { bottom: -6px; right: -6px; cursor: nwse-resize; }
+.handle-t { top: -6px; left: calc(50% - 5px); cursor: ns-resize; } .handle-r { top: calc(50% - 5px); right: -6px; cursor: ew-resize; } .handle-b { bottom: -6px; left: calc(50% - 5px); cursor: ns-resize; } .handle-l { top: calc(50% - 5px); left: -6px; cursor: ew-resize; }
+.guide { position: absolute; z-index: 998; pointer-events: none; background: rgba(239,68,68,.8); }
+.guide-x { top: 0; bottom: 0; width: 1px; } .guide-y { left: 0; right: 0; height: 1px; }
 </style>

@@ -1,8 +1,10 @@
 <template>
-  <div 
+  <div
     class="text-component"
     :style="{
       fontSize: `${component.style.fontSize || 14}px`,
+      fontWeight: component.style.fontWeight || 400,
+      lineHeight: String(component.style.lineHeight || 1.5),
       color: component.style.color || '#333333',
       backgroundColor: component.style.backgroundColor || 'transparent',
       border: component.style.borderWidth ? `${component.style.borderWidth}px solid ${component.style.borderColor || '#ccc'}` : 'none',
@@ -10,19 +12,24 @@
       padding: '4px 8px',
       boxSizing: 'border-box',
       whiteSpace: 'pre-wrap',
-      wordBreak: 'break-word'
+      wordBreak: 'break-word',
+      textAlign: component.style.textAlign || 'left',
+      opacity: component.style.opacity ?? 1
     }"
   >
-    {{ component.props.content || '文本内容' }}
+    {{ textProps.content || '文本内容' }}
   </div>
 </template>
 
 <script setup lang="ts">
-import type { ComponentData } from '@/types'
+import { computed } from 'vue'
+import type { ComponentData, TextProps } from '@/types'
 
-defineProps<{
+const props = defineProps<{
   component: ComponentData
 }>()
+
+const textProps = computed(() => props.component.props as TextProps)
 </script>
 
 <style scoped>
@@ -31,7 +38,6 @@ defineProps<{
   height: 100%;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   min-height: 20px;
 }
 </style>

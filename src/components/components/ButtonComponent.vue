@@ -3,32 +3,32 @@
     class="button-component"
     :style="{
       fontSize: `${component.style.fontSize || 14}px`,
+      fontWeight: component.style.fontWeight || 600,
       color: component.style.color || '#ffffff',
       backgroundColor: component.style.backgroundColor || '#409eff',
       border: component.style.borderWidth ? `${component.style.borderWidth}px solid ${component.style.borderColor || '#409eff'}` : 'none',
       borderRadius: component.style.borderRadius ? `${component.style.borderRadius}px` : '4px',
-      padding: '8px 16px',
       boxSizing: 'border-box',
       cursor: 'pointer',
       width: '100%',
-      height: '100%'
+      height: '100%',
+      opacity: component.style.opacity ?? 1
     }"
-    @click="handleClick"
+    type="button"
   >
-    {{ component.props.content || '按钮' }}
+    {{ buttonProps.content || '按钮' }}
   </button>
 </template>
 
 <script setup lang="ts">
-import type { ComponentData } from '@/types'
+import { computed } from 'vue'
+import type { ButtonProps, ComponentData } from '@/types'
 
-defineProps<{
+const props = defineProps<{
   component: ComponentData
 }>()
 
-const handleClick = () => {
-  console.log('按钮被点击')
-}
+const buttonProps = computed(() => props.component.props as ButtonProps)
 </script>
 
 <style scoped>
@@ -41,7 +41,7 @@ const handleClick = () => {
 }
 
 .button-component:hover {
-  opacity: 0.8;
+  opacity: 0.92;
 }
 
 .button-component:active {

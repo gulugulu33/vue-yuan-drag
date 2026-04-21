@@ -1,21 +1,23 @@
 <template>
-  <div 
+  <div
     class="image-component"
     :style="{
       border: component.style.borderWidth ? `${component.style.borderWidth}px solid ${component.style.borderColor || '#ccc'}` : 'none',
       borderRadius: component.style.borderRadius ? `${component.style.borderRadius}px` : '0',
-      overflow: 'hidden'
+      overflow: 'hidden',
+      backgroundColor: component.style.backgroundColor || '#f5f5f5',
+      opacity: component.style.opacity ?? 1
     }"
   >
     <img
-      v-if="component.props.src"
-      :src="component.props.src"
-      :alt="component.props.alt as string || '图片'"
+      v-if="imageProps.src"
+      :src="imageProps.src"
+      :alt="imageProps.alt || '图片'"
       class="image-content"
       :style="{
         width: '100%',
         height: '100%',
-        objectFit: 'cover'
+        objectFit: imageProps.objectFit || 'cover'
       }"
     />
     <div v-else class="image-placeholder">
@@ -26,12 +28,15 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Picture } from '@element-plus/icons-vue'
-import type { ComponentData } from '@/types'
+import type { ComponentData, ImageProps } from '@/types'
 
-defineProps<{
+const props = defineProps<{
   component: ComponentData
 }>()
+
+const imageProps = computed(() => props.component.props as ImageProps)
 </script>
 
 <style scoped>
@@ -41,7 +46,6 @@ defineProps<{
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f5f5;
 }
 
 .image-placeholder {

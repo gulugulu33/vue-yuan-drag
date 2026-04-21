@@ -1,9 +1,9 @@
 <template>
   <input
     class="input-component"
-    :type="component.props.type || 'text'"
-    :placeholder="component.props.placeholder || '请输入内容'"
-    :value="component.props.value || ''"
+    :type="inputProps.inputType || 'text'"
+    :placeholder="inputProps.placeholder || '请输入内容'"
+    :value="inputProps.value || ''"
     :style="{
       fontSize: `${component.style.fontSize || 14}px`,
       color: component.style.color || '#333333',
@@ -13,33 +13,22 @@
       padding: '8px 12px',
       boxSizing: 'border-box',
       width: '100%',
-      height: '100%'
+      height: '100%',
+      opacity: component.style.opacity ?? 1
     }"
-    @input="handleInput"
-    @focus="handleFocus"
-    @blur="handleBlur"
+    disabled
   />
 </template>
 
 <script setup lang="ts">
-import type { ComponentData } from '@/types'
+import { computed } from 'vue'
+import type { ComponentData, InputProps } from '@/types'
 
-defineProps<{
+const props = defineProps<{
   component: ComponentData
 }>()
 
-const handleInput = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  console.log('输入内容:', target.value)
-}
-
-const handleFocus = () => {
-  console.log('输入框获得焦点')
-}
-
-const handleBlur = () => {
-  console.log('输入框失去焦点')
-}
+const inputProps = computed(() => props.component.props as InputProps)
 </script>
 
 <style scoped>
@@ -47,10 +36,6 @@ const handleBlur = () => {
   outline: none;
   transition: border-color 0.2s;
   min-height: 32px;
-}
-
-.input-component:focus {
-  border-color: #409eff !important;
 }
 
 .input-component::placeholder {
